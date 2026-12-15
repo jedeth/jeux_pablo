@@ -1,0 +1,7 @@
+# Fichiers générés automatiquement par Python
+__pycache__/
+
+# Sauvegardes personnelles du jeu (chaque joueur a les siennes)
+blocs3d_records.json
+blocs3d_ia.json
+blocs3d_derniere_partie.json
