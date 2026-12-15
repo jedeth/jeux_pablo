@@ -63,11 +63,16 @@ jobs:
         if: failure()
         run: |
           # On enlève les lignes vides et les grands tableaux de l'outil Android (lignes avec "|")
-          grep -v '^\s*$' build.log | grep -v '|' > clean.log || true
-          ERR=$(grep -n -i -E 'error|exception|traceback|fail|not found|no such' clean.log | tail -n 25 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
-          END=$(tail -n 50 clean.log | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
-          echo "::error title=Lignes contenant une erreur::${ERR}"
-          echo "::error title=Fin du journal::${END}"
+          grep -v '^\s*$' build.log | grep -v '|' | sed -e 's/\x1b\[[0-9;]*m//g' > clean.log || true
+          enc() { cut -c1-260 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}'; }
+          # Les lignes juste AVANT la liste des variables d'environnement affichée par Buildozer
+          N=$(grep -n 'ENVIRONMENT:' clean.log | tail -n 1 | cut -d: -f1)
+          [ -z "$N" ] && N=$(wc -l < clean.log)
+          BEFORE=$(head -n $((N - 1)) clean.log | tail -n 45 | enc)
+          ERR=$(grep -E 'error:|Error:|ERROR|Traceback|Exception|No such file|not found|STDERR' clean.log \
+                | grep -v 'Werror' | tail -n 25 | enc)
+          echo "::error title=Avant l'echec::${BEFORE}"
+          echo "::error title=Lignes d'erreur::${ERR}"
 
       - name: Publication dans Releases
         uses: softprops/action-gh-release@v2
