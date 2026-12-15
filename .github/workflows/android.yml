@@ -21,7 +21,7 @@ jobs:
         with:
           python-version: "3.11"
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -49,8 +49,12 @@ jobs:
       - name: Résumé de l'erreur (en cas d'échec)
         if: failure()
         run: |
-          MSG=$(grep -v '^\s*$' build.log | tail -n 80 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
-          echo "::error title=Echec de la compilation::${MSG}"
+          # On enlève les lignes vides et les grands tableaux de l'outil Android (lignes avec "|")
+          grep -v '^\s*$' build.log | grep -v '|' > clean.log || true
+          ERR=$(grep -n -i -E 'error|exception|traceback|fail|not found|no such' clean.log | tail -n 25 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          END=$(tail -n 50 clean.log | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::error title=Lignes contenant une erreur::${ERR}"
+          echo "::error title=Fin du journal::${END}"
 
       - name: Publication dans Releases
         uses: softprops/action-gh-release@v2
