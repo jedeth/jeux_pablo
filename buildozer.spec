@@ -8,7 +8,7 @@ package.name = blocs3d
 package.domain = org.jedeth
 source.dir = .
 source.include_exts = py
-source.exclude_dirs = .github, .buildozer, bin, __pycache__
+source.exclude_dirs = .github, .buildozer, bin, __pycache__, p4a-recipes
 source.exclude_patterns = blocs.py
 version = 1.0
 
@@ -26,6 +26,8 @@ android.accept_sdk_license = True
 android.sdk_path = /usr/local/lib/android/sdk
 android.skip_update = True
 p4a.bootstrap = sdl2
+# Recette pygame personnalisée (voir le dossier p4a-recipes)
+p4a.local_recipes = ./p4a-recipes
 
 [buildozer]
 log_level = 2

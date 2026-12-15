@@ -48,16 +48,28 @@ jobs:
           sudo chown -R "$(whoami)" $SDK/build-tools $SDK/platforms $SDK/platform-tools $SDK/licenses $SDK/tools
           ls $SDK/build-tools $SDK/platforms
 
-      - name: Cache (accélère les compilations suivantes)
-        uses: actions/cache@v4
+      - name: Récupérer le cache (accélère les compilations suivantes)
+        uses: actions/cache/restore@v4
         with:
-          path: ~/.buildozer
-          key: buildozer-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+          path: |
+            ~/.buildozer
+            .buildozer
+          key: buildozer-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: buildozer-${{ runner.os }}-
 
       - name: Compilation de l'APK
         run: |
           set -o pipefail
           buildozer -v android debug 2>&1 | tee build.log
+
+      - name: Sauver le cache (même en cas d'échec)
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.buildozer
+            .buildozer
+          key: buildozer-${{ runner.os }}-${{ github.run_id }}
 
       - name: Résumé de l'erreur (en cas d'échec)
         if: failure()
