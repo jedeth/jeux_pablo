@@ -20,7 +20,8 @@ fullscreen = 1
 
 android.api = 34
 android.minapi = 24
-android.archs = arm64-v8a
+# arm64-v8a : les téléphones ; x86_64 : le téléphone simulé qui teste l'APK sur GitHub
+android.archs = arm64-v8a, x86_64
 android.accept_sdk_license = True
 # Le kit Android (SDK) déjà installé sur les serveurs de GitHub, préparé par le workflow
 android.sdk_path = /usr/local/lib/android/sdk
