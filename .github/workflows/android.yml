@@ -57,6 +57,12 @@ jobs:
           key: buildozer-${{ runner.os }}-${{ github.run_id }}
           restore-keys: buildozer-${{ runner.os }}-
 
+      - name: Recompiler pygame (sa recette locale peut avoir changé)
+        run: |
+          rm -rf .buildozer/android/platform/build-*/build/other_builds/pygame \
+                 .buildozer/android/platform/build-*/build/python-installs/*/*/pygame* \
+                 .buildozer/android/platform/build-*/dists
+
       - name: Compilation de l'APK
         run: |
           set -o pipefail
@@ -137,6 +143,7 @@ jobs:
             sleep 45
             adb exec-out screencap -p > ecran.png
             adb logcat -d > logcat.txt || true
+            ! grep -q -E "Traceback|Process org.jedeth.blocs3d .* has died" logcat.txt
 
       - name: Résumé du journal
         if: always()
