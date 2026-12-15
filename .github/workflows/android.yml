@@ -35,6 +35,19 @@ jobs:
           pip install --upgrade pip
           pip install buildozer "cython<3.1" "setuptools<71" wheel
 
+      - name: Kit Android (SDK) déjà présent sur le serveur
+        run: |
+          SDK=/usr/local/lib/android/sdk
+          MGR=$SDK/cmdline-tools/latest/bin/sdkmanager
+          yes | sudo $MGR --licenses > /dev/null || true
+          sudo $MGR "platforms;android-34" "build-tools;34.0.0" "platform-tools" > /dev/null
+          # Buildozer cherche sdkmanager dans l'ancien dossier "tools/bin"
+          sudo mkdir -p $SDK/tools/bin
+          sudo ln -sf $MGR $SDK/tools/bin/sdkmanager
+          sudo ln -sf $SDK/cmdline-tools/latest/bin/avdmanager $SDK/tools/bin/avdmanager
+          sudo chown -R "$(whoami)" $SDK/build-tools $SDK/platforms $SDK/platform-tools $SDK/licenses $SDK/tools
+          ls $SDK/build-tools $SDK/platforms
+
       - name: Cache (accélère les compilations suivantes)
         uses: actions/cache@v4
         with:
