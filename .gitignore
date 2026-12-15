@@ -1,6 +1,10 @@
 # Fichiers générés automatiquement par Python
 __pycache__/
 
+# Fichiers de compilation Android
+.buildozer/
+bin/
+
 # Sauvegardes personnelles du jeu (chaque joueur a les siennes)
 blocs3d_records.json
 blocs3d_ia.json

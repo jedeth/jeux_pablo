@@ -1,0 +1,65 @@
+# Fabrique l'application Android (APK) sur les serveurs de GitHub à chaque envoi (push),
+# puis la publie dans la page "Releases" du dépôt pour la télécharger sur le téléphone.
+name: APK Android
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Outils de compilation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git zip unzip autoconf automake libtool libtool-bin pkg-config \
+            zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev \
+            build-essential ccache
+          pip install --upgrade pip
+          pip install buildozer "cython<3.1" "setuptools<71" wheel
+
+      - name: Cache (accélère les compilations suivantes)
+        uses: actions/cache@v4
+        with:
+          path: ~/.buildozer
+          key: buildozer-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+
+      - name: Compilation de l'APK
+        run: |
+          set -o pipefail
+          buildozer -v android debug 2>&1 | tee build.log
+
+      - name: Résumé de l'erreur (en cas d'échec)
+        if: failure()
+        run: |
+          MSG=$(grep -v '^\s*$' build.log | tail -n 80 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::error title=Echec de la compilation::${MSG}"
+
+      - name: Publication dans Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: Blocs 3D pour Android (version ${{ github.run_number }})
+          body: |
+            APK de test (non signé pour le Play Store).
+            Sur le téléphone : télécharger le fichier .apk ci-dessous, l'ouvrir,
+            et autoriser l'installation d'applications de source inconnue si Android le demande.
+          files: bin/*.apk
+          make_latest: true

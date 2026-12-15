@@ -17,8 +17,8 @@ import pygame
 
 from . import boutons, capot, ia, labo, records, rendu
 from .camera import Camera
-from .config import (DEFAULT_SIZE, FPS, H, LAYER_COLORS, MODES, SIZES, TICK_MS, VIEW_W, WIN_H,
-                     WIN_W)
+from .config import (DEFAULT_SIZE, FPS, H, IS_ANDROID, LAYER_COLORS, MODES, SIZES, TICK_MS, VIEW_W,
+                     WIN_H, WIN_W)
 from .effets import Effects
 from .logique import Game
 from .musique import Music
@@ -37,6 +37,9 @@ VIEW_KEYS = {pygame.K_F1: "Dessus", pygame.K_F2: "Face", pygame.K_F3: "3/4",
              pygame.K_KP1: "Dessus", pygame.K_KP2: "Face", pygame.K_KP3: "3/4"}
 SCREEN_MOVES = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
 AI_CYCLE = [None, "heuristique", "apprise"]
+# Événements envoyés quand la fenêtre perd le focus ou que l'appli Android passe en arrière-plan
+BACKGROUND_EVENTS = {getattr(pygame, name) for name in ("APP_WILLENTERBACKGROUND", "WINDOWFOCUSLOST")
+                     if hasattr(pygame, name)}
 
 
 # =====================================================================
@@ -81,6 +84,9 @@ class TitleState:
         self.cam.yaw = yaw
 
     def leave(self):
+        pass
+
+    def background(self):
         pass
 
     def choose(self, mode=None, size_index=None):
@@ -178,6 +184,13 @@ class PlayState:
     def leave(self):
         self.finish()
 
+    def background(self):
+        """L'application passe en arrière-plan (téléphone) : on met en pause."""
+        if self.replay:
+            self.replay_paused = True
+        elif not self.game.over:
+            self.game.paused = True
+
     def finish(self):
         """Enregistre le replay et, si c'est mérité, le record."""
         if self.saved or self.replay:
@@ -239,15 +252,20 @@ class PlayState:
             self.capot = not self.capot
         elif action == "music":
             app.music.toggle()
+        elif action == "menu":
+            app.switch(TitleState(app))
         elif self.replay:
             if action.startswith("speed:"):
                 self.speed = int(action[6:])
             elif action == "pause":
                 self.replay_paused = not self.replay_paused
-            elif action == "menu":
-                app.switch(TitleState(app))
         elif action == "ai":
             self.cycle_ai()
+        elif action == "restart":
+            app.switch(PlayState(app, g.w, g.mode, ai_kind=self.ai_kind))
+        elif action == "pause":
+            if not g.over:
+                g.paused = not g.paused
         elif g.over or g.paused or self.ai:
             return
         elif action in SCREEN_MOVES:
@@ -404,9 +422,9 @@ class PlayState:
         record = app.records.get(records.key(g.mode, g.w))
         flags = {"sound": app.sounds.enabled, "music": app.music.on, "capot": self.capot,
                  "ai_short": {"heuristique": "heur.", "apprise": "apprise"}.get(self.ai_kind, "non"),
-                 "replay": bool(self.replay)}
+                 "replay": bool(self.replay), "paused": g.paused}
         if self.replay:
-            flags.update(replay_speed=self.speed, replay_paused=self.replay_paused)
+            flags.update(replay_speed=self.speed, paused=self.replay_paused)
         rendu.draw_panel(screen, g, self.cam, fonts, self.buttons, self.pressed,
                          records.format_value(g.mode, record), flags)
         if g.over:
@@ -442,6 +460,10 @@ class LabState:
         ia.save_all(self.data)
 
     def leave(self):
+        self.save()
+
+    def background(self):
+        self.paused = True
         self.save()
 
     def do(self, action):
@@ -507,7 +529,9 @@ class App:
     def __init__(self):
         pygame.mixer.pre_init(22050, -16, 1, 512)
         pygame.init()
-        self.screen = pygame.display.set_mode((WIN_W, WIN_H))
+        # Sur téléphone : plein écran, et l'image de 1000 x 760 est agrandie pour remplir l'écran
+        flags = pygame.SCALED | pygame.FULLSCREEN if IS_ANDROID else 0
+        self.screen = pygame.display.set_mode((WIN_W, WIN_H), flags)
         pygame.display.set_caption("Blocs 3D")
         self.clock = pygame.time.Clock()
         self.fonts = {
@@ -519,6 +543,11 @@ class App:
             "mono": pygame.font.SysFont("consolas,couriernew,monospace", 13),
         }
         pygame.key.set_repeat(170, 60)
+        # Fabriquer les sons et la musique prend un moment (surtout sur téléphone)
+        self.screen.fill((14, 14, 22))
+        t = self.fonts["big"].render("Chargement des sons...", True, (230, 230, 240))
+        self.screen.blit(t, t.get_rect(center=(WIN_W // 2, WIN_H // 2)))
+        pygame.display.flip()
         self.sounds = Sounds()
         self.music = Music(self.sounds)
         self.records = records.load()
@@ -548,6 +577,13 @@ class App:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     self.quit()
+                if event.type in BACKGROUND_EVENTS:
+                    self.state.background()
+                    continue
+                if event.type == pygame.KEYDOWN and event.key == pygame.K_AC_BACK:
+                    # Bouton "retour" d'Android : il fait comme la touche Échap
+                    event = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE, mod=0,
+                                               unicode="", scancode=0)
                 self.state.handle(event)
             self.state.update(dt)
             self.state.draw(self.screen)

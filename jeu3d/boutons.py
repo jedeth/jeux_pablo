@@ -38,6 +38,7 @@ def make_play_buttons():
         [("←", "left", 1), ("↓", "down", 1), ("→", "right", 1)],
         [("Accélérer", "soft", 1), ("Chute !", "drop", 2)],
         [("IA", "ai", 1), ("Capot", "capot", 1), ("Musique", "music", 1)],
+        [("Pause", "pause", 1), ("Rejouer", "restart", 1), ("Menu", "menu", 1)],   # utiles sans clavier
     ], top=300)
 
 

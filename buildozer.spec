@@ -1,0 +1,29 @@
+# Réglages de Buildozer, l'outil qui transforme le jeu Python en application Android (APK).
+# La compilation se fait automatiquement sur les serveurs de GitHub :
+# voir .github/workflows/android.yml
+
+[app]
+title = Blocs 3D
+package.name = blocs3d
+package.domain = org.jedeth
+source.dir = .
+source.include_exts = py
+source.exclude_dirs = .github, .buildozer, bin, __pycache__
+source.exclude_patterns = blocs.py
+version = 1.0
+
+# Versions fixées à la main : Python 3.11 et pygame 2.6.1 vont bien ensemble.
+requirements = python3==3.11.9,hostpython3==3.11.9,pygame==2.6.1
+
+orientation = landscape
+fullscreen = 1
+
+android.api = 34
+android.minapi = 24
+android.archs = arm64-v8a
+android.accept_sdk_license = True
+p4a.bootstrap = sdl2
+
+[buildozer]
+log_level = 2
+warn_on_root = 0

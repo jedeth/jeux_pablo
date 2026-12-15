@@ -221,6 +221,9 @@ def draw_mini_piece(screen, name, bx, by, dim=False):
             pygame.draw.polygon(screen, edge_color or shade(color, 0.3), pts, 1)
 
 
+ARROWS = {"←": (-1, 0), "→": (1, 0), "↑": (0, -1), "↓": (0, 1)}
+
+
 def draw_button(screen, b, font, active=False, pressed=False, sub=None, sub_font=None, label=None):
     base = (90, 80, 160) if active else (50, 50, 80)
     if pressed:
@@ -228,7 +231,17 @@ def draw_button(screen, b, font, active=False, pressed=False, sub=None, sub_font
     pygame.draw.rect(screen, base, b.rect, border_radius=8)
     pygame.draw.rect(screen, (200, 190, 255) if active else (100, 100, 150), b.rect, 2, border_radius=8)
     cy = b.rect.centery - (9 if sub else 0)
-    t = font.render(label or b.label, True, TEXT)
+    text = label or b.label
+    if text in ARROWS:
+        # Les flèches sont DESSINÉES (certaines polices, sur Android, n'ont pas ces caractères)
+        dx, dy = ARROWS[text]
+        cx, s = b.rect.centerx, 12
+        tip = (cx + dx * s, cy + dy * s)
+        base1 = (cx - dx * s + dy * s, cy - dy * s + dx * s)
+        base2 = (cx - dx * s - dy * s, cy - dy * s - dx * s)
+        pygame.draw.polygon(screen, TEXT, [tip, base1, base2])
+        return
+    t = font.render(text, True, TEXT)
     screen.blit(t, t.get_rect(center=(b.rect.centerx, cy)))
     if sub:
         s = sub_font.render(sub, True, DIM)
@@ -276,7 +289,7 @@ def draw_panel(screen, game, cam, fonts, buttons, pressed, record_text, flags):
 
     # Boutons (le texte de certains change selon l'état)
     labels = {"ai": f"IA : {flags.get('ai_short', 'non')}", "music": "Musique" if flags.get("music") else "Muet",
-              "pause": "Reprendre" if flags.get("replay_paused") else "Pause"}
+              "pause": "Reprendre" if flags.get("paused") else "Pause"}
     active = {"ai": flags.get("ai_short", "non") != "non", "capot": flags.get("capot"),
               "music": flags.get("music"), f"speed:{flags.get('replay_speed')}": True}
     for b in buttons:
@@ -293,13 +306,11 @@ def draw_panel(screen, game, cam, fonts, buttons, pressed, record_text, flags):
         help_lines = [
             "Flèches : déplacer   Maj : accélérer",
             "A Z E / Q S D : tourner   Espace : chute",
-            "C : réserve   P : pause   Échap : menu",
-            "F1 F2 F3 / V : vues   Clic droit : dessus",
-            "Souris : glisser = vue   Molette : zoom",
-            "I : IA   H : sous le capot",
-            f"M : sons {'oui' if flags.get('sound') else 'non'}   N : musique",
+            "C : réserve  P : pause  I : IA  H : capot",
+            f"F1 F2 F3 / V : vues  M : sons {'oui' if flags.get('sound') else 'non'}  N : musique",
+            "Glisser = tourner la vue  Molette : zoom",
         ]
-        top = 575
+        top = 622
     for i, line in enumerate(help_lines):
         screen.blit(fonts["tiny"].render(line, True, DIM), (px, top + i * 23))
 
@@ -392,7 +403,7 @@ def draw_title(screen, cam, fonts, mode, size, recs, buttons, flags):
             draw_button(screen, b, fonts["small"])
 
     help_lines = [
-        ("↑ ↓ : mode    ← → : taille", DIM),
+        ("Flèches haut/bas : mode, gauche/droite : taille", DIM),
         ("Entrée : jouer    L : labo IA    R : revoir", DIM),
         (f"M : sons {'oui' if flags.get('sound') else 'non'}    Échap : quitter", DIM),
         ("", DIM),

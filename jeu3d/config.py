@@ -6,6 +6,10 @@ tailles, couleurs, vitesses, modes de jeu...
 import colorsys   # pour fabriquer des couleurs à partir d'une "teinte"
 import math
 import os
+import sys
+
+# Le jeu tourne-t-il sur un téléphone Android ? (Python y ajoute une fonction spéciale)
+IS_ANDROID = hasattr(sys, "getandroidapilevel") or "ANDROID_ARGUMENT" in os.environ
 
 # --- Le puits ---------------------------------------------------------
 H = 12                 # profondeur du puits (nombre d'étages)
@@ -78,7 +82,9 @@ _n = math.sqrt(sum(c * c for c in _l))
 LIGHT = tuple(c / _n for c in _l)
 
 # --- Fichiers de sauvegarde (créés à côté de blocs3d.py) --------------
-_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Sur Android, on les range dans le dossier privé de l'application.
+_ROOT = (os.environ.get("ANDROID_PRIVATE") if IS_ANDROID else None) or \
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RECORDS_FILE = os.path.join(_ROOT, "blocs3d_records.json")      # meilleurs scores
 IA_FILE = os.path.join(_ROOT, "blocs3d_ia.json")                # ce que l'IA a appris
 REPLAY_FILE = os.path.join(_ROOT, "blocs3d_derniere_partie.json")   # la dernière partie
