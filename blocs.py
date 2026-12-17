@@ -48,11 +48,11 @@ import pygame   # la bibliothèque qui permet de faire des jeux :
 # changer CELL ou COLS et relance le programme !
 # =====================================================================
 CELL = 30            # taille d'un petit carré, en pixels
-COLS, ROWS = 15, 20  # le plateau fait 10 colonnes de large et 20 lignes de haut
+COLS, ROWS = 15, 20  # le plateau fait 15 colonnes de large et 20 lignes de haut
 PANEL = 200          # largeur (en pixels) du panneau d'infos à droite
 
 # Taille de la fenêtre : la largeur du plateau + le panneau, et la hauteur du plateau
-WIDTH, HEIGHT = COLS * CELL + PANEL, ROWS * CELL   # = 500 x 600 pixels
+WIDTH, HEIGHT = COLS * CELL + PANEL, ROWS * CELL   # = 650 x 600 pixels
 FPS = 60             # "Frames Per Second" : l'écran est redessiné 60 fois par seconde
 
 # Les couleurs sont écrites en (Rouge, Vert, Bleu), chaque valeur de 0 à 255.
@@ -92,6 +92,10 @@ COLORS = {
     "L": (245, 145, 50),   # orange
     "A": (170,210,90)      # vert pistache
 }
+
+# Les pièces rangées de la plus facile à la plus difficile (voir next_kind).
+ORDRE = ["O", "I", "T", "L", "J", "S", "Z", "A"]
+NIVEAU_MAX = 10   # niveau où les pièces difficiles sortent le plus souvent
 
 # Points gagnés selon le nombre de lignes effacées EN MÊME TEMPS.
 # Effacer 4 lignes d'un coup rapporte beaucoup plus que 4 fois 1 ligne !
@@ -190,31 +194,39 @@ class Game:
 
     def reset(self):
         """Remet tout à zéro pour commencer une nouvelle partie."""
-        # Le plateau est une liste de 20 lignes, chacune contenant 10 cases.
+        # Le plateau est une liste de 20 lignes, chacune contenant 15 cases.
         # Une case vaut None si elle est vide, ou une couleur si un carré y est posé.
         self.board = [[None] * COLS for _ in range(ROWS)]
-        self.bag = []                             # le "sac" de pièces (voir next_kind)
-        self.current = Piece(self.next_kind())    # la pièce qui tombe en ce moment
-        self.next = Piece(self.next_kind())       # la pièce suivante (affichée à droite)
         self.score = 0
         self.lines = 0          # nombre total de lignes effacées
         self.level = 1          # le niveau augmente toutes les 10 lignes
+        # Le niveau doit exister AVANT de tirer les pièces : next_kind() s'en sert.
+        self.current = Piece(self.next_kind())    # la pièce qui tombe en ce moment
+        self.next = Piece(self.next_kind())       # la pièce suivante (affichée à droite)
         self.fall_timer = 0     # compte le temps écoulé depuis la dernière descente
         self.game_over = False  # True quand la partie est perdue
         self.paused = False     # True quand le jeu est en pause
 
     def next_kind(self):
-        """Choisit la lettre de la prochaine pièce.
+        """Choisit la lettre de la prochaine pièce (idée de William).
 
-        Système du "sac de 7" : on met les 7 formes dans un sac, on les
-        mélange, et on les pioche une par une. Quand le sac est vide, on le
-        remplit à nouveau. Comme ça, on n'attend jamais trop longtemps la
-        pièce dont on a besoin : c'est plus juste que du hasard pur.
+        Chaque pièce reçoit un "poids" : plus le poids est grand, plus la
+        pièce a de chances de sortir. Au niveau 1, les pièces faciles ont
+        un gros poids et les difficiles un petit. Plus le niveau monte,
+        plus ça s'inverse : au niveau NIVEAU_MAX, ce sont les pièces
+        difficiles qui sortent le plus souvent.
         """
-        if not self.bag:                 # si le sac est vide...
-            self.bag = list(SHAPES)      # ...on y met les 7 lettres
-            random.shuffle(self.bag)     # ...et on mélange
-        return self.bag.pop()            # pop() retire et renvoie le dernier élément
+        # t va de 0 (niveau 1) à 1 (niveau NIVEAU_MAX et au-delà)
+        t = min(self.level - 1, NIVEAU_MAX - 1) / (NIVEAU_MAX - 1)
+        poids = []
+        for rang in range(len(ORDRE)):        # rang 0 = la pièce la plus facile
+            debut = len(ORDRE) - rang         # au niveau 1 : O pèse 8 ... A pèse 1
+            fin = rang + 1                    # au niveau max : O pèse 1 ... A pèse 8
+            # On passe petit à petit du poids "debut" au poids "fin"
+            poids.append((1 - t) * debut + t * fin)
+        # random.choices tire au hasard en tenant compte des poids ;
+        # il renvoie une liste, d'où le [0] pour prendre la lettre.
+        return random.choices(ORDRE, weights=poids)[0]
 
     def fall_delay(self):
         """Temps (en millisecondes) entre deux descentes automatiques.
