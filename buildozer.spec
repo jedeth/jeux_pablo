@@ -15,7 +15,8 @@ version = 1.0
 # Versions fixées à la main : Python 3.11 et pygame 2.6.1 vont bien ensemble.
 requirements = python3==3.11.9,hostpython3==3.11.9,pygame==2.6.1
 
-orientation = landscape
+# Le jeu marche en paysage ET en portrait : il se range autrement quand on tourne le téléphone
+orientation = landscape, portrait, landscape-reverse
 fullscreen = 1
 
 android.api = 34

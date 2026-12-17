@@ -12,7 +12,8 @@ Pour que les changements de vue soient doux, la caméra a une CIBLE
 """
 import math
 
-from .config import CX, CY, MAX_PITCH, MOUSE_SPEED, SCALE
+from .config import MAX_PITCH, MOUSE_SPEED, SCALE
+from .ecran import E
 
 # Vues prédéfinies : (yaw, pitch, distance). None = distance de la vue du dessus.
 PRESETS = {
@@ -98,8 +99,8 @@ class Camera:
         plus c'est loin, plus c'est petit (on divise par la distance)."""
         a, b, c = self.to_camera(x, y, z)
         depth = max(0.1, self.dist - c)
-        return (CX + a * SCALE / depth + self.shake[0],
-                CY + b * SCALE / depth + self.shake[1])
+        return (E.cx + a * E.scale / depth + self.shake[0],
+                E.cy + b * E.scale / depth + self.shake[1])
 
     def depth(self, x, y, z):
         """Distance entre l'œil et un point (pour trier du plus loin au plus proche)."""

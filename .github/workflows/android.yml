@@ -110,7 +110,8 @@ jobs:
           name: apk
           path: bin/*.apk
 
-  # Lance le jeu dans un téléphone Android simulé, puis publie une capture d'écran
+  # Lance le jeu dans un téléphone Android simulé, puis publie deux captures d'écran
+  # (téléphone tenu en hauteur, puis tourné sur le côté),
   # et le journal du système (logcat) avec l'APK, pour comprendre un éventuel plantage.
   test:
     needs: build
@@ -142,13 +143,18 @@ jobs:
             adb shell am start -n org.jedeth.blocs3d/org.kivy.android.PythonActivity
             sleep 45
             adb exec-out screencap -p > ecran.png
+            # On tourne le téléphone simulé sur le côté, pour vérifier le passage en paysage
+            adb shell settings put system accelerometer_rotation 1 || true
+            adb emu rotate || true
+            sleep 10
+            adb exec-out screencap -p > ecran_tourne.png
             adb logcat -d > logcat.txt || true
             ! grep -q -E "Traceback|Process org.jedeth.blocs3d .* has died" logcat.txt
 
       - name: Résumé du journal
         if: always()
         run: |
-          touch logcat.txt
+          touch logcat.txt ecran.png ecran_tourne.png
           enc() { cut -c1-260 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}'; }
           PY=$(grep -E ' python|SDL|AndroidRuntime|FATAL|Traceback|Error' logcat.txt | tail -n 60 | enc)
           echo "::warning title=Journal Android (extrait)::${PY}"
@@ -161,3 +167,4 @@ jobs:
           files: |
             logcat.txt
             ecran.png
+            ecran_tourne.png

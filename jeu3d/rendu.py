@@ -12,9 +12,10 @@ import pygame
 import pygame.gfxdraw   # permet de dessiner des formes semi-transparentes
 
 from . import records
-from .config import (AXIS_COLORS, BG, CX, CY, DIM, FLOOR, GARBAGE_COLOR, GOLD, GRID, LAYER_COLORS,
-                     LIGHT, MODE_DESC, MODE_NAMES, PANEL_BG, SCALE, SPRINT_GOALS, TEXT, VIEW_W,
-                     WIN_H, WIN_W)
+from .boutons import title_places
+from .config import (AXIS_COLORS, BG, DIM, FLOOR, GARBAGE_COLOR, GOLD, GRID, LAYER_COLORS,
+                     LIGHT, MODE_DESC, MODE_NAMES, PANEL_BG, SPRINT_GOALS, TEXT)
+from .ecran import E
 from .effets import FLASH_TIME
 from .ia import FEATURE_NAMES
 from .pieces import ALL_SHAPES, PIECE_COLORS, PIECE_EDGES
@@ -105,7 +106,7 @@ def draw_pit(screen, cam, w, d, h, font=None):
 
 def draw_gizmo(screen, cam, font):
     """Petit repère en bas à gauche : il montre dans quel sens sont les axes X, Y, Z."""
-    ox, oy = 60, WIN_H - 60
+    ox, oy = E.view.x + 60, E.view.bottom - 60
     pygame.gfxdraw.filled_circle(screen, ox, oy, 48, (30, 30, 46, 200))
     items = []
     for axis, v in (("x", (1, 0, 0)), ("y", (0, 1, 0)), ("z", (0, 0, 1))):
@@ -148,7 +149,7 @@ def draw_effects(screen, cam, effects, w, d):
         if depth < 0.5:
             continue
         sx, sy = cam.project(x, y, z)
-        size = max(2, int(0.3 * SCALE / depth * (life / max_life) ** 0.5))
+        size = max(2, int(0.3 * E.scale / depth * (life / max_life) ** 0.5))
         rect = pygame.Rect(0, 0, size, size)
         rect.center = (int(sx), int(sy))
         pygame.draw.rect(screen, color, rect)
@@ -157,7 +158,7 @@ def draw_effects(screen, cam, effects, w, d):
 
 def draw_scene(screen, game, cam, effects, fonts):
     """Dessine la zone 3D : le puits, les cubes, l'ombre, les effets."""
-    screen.set_clip(pygame.Rect(0, 0, VIEW_W, WIN_H))
+    screen.set_clip(E.view)
     screen.fill(BG)
     g = game
     draw_pit(screen, cam, g.w, g.d, g.h, fonts["tiny"])
@@ -261,29 +262,38 @@ def stats_lines(g, record_text):
     return [("Score", g.score), ("Record", record_text), ("Plans", g.layers), ("Niveau", g.level)]
 
 
+def draw_panel_background(screen):
+    """Le fond du panneau, et le trait qui le sépare de la zone 3D."""
+    pygame.draw.rect(screen, PANEL_BG, E.panel)
+    if E.portrait:
+        pygame.draw.line(screen, GRID, E.panel.topleft, E.panel.topright, 2)
+    else:
+        pygame.draw.line(screen, GRID, E.panel.topleft, E.panel.bottomleft, 2)
+
+
 def draw_panel(screen, game, cam, fonts, buttons, pressed, record_text, flags):
     g = game
-    px = VIEW_W + 18
-    pygame.draw.rect(screen, PANEL_BG, (VIEW_W, 0, WIN_W - VIEW_W, WIN_H))
-    pygame.draw.line(screen, GRID, (VIEW_W, 0), (VIEW_W, WIN_H), 2)
+    px, py = E.info   # coin en haut à gauche des informations
+    draw_panel_background(screen)
     title = "REPLAY" if flags.get("replay") else MODE_NAMES[g.mode].upper()
-    screen.blit(fonts["big"].render(title, True, GOLD if flags.get("replay") else TEXT), (px, 12))
-    screen.blit(fonts["tiny"].render(f"Puits {g.w} × {g.d}   ·   Vue : {cam.view_name}", True, DIM), (px, 54))
+    screen.blit(fonts["big"].render(title, True, GOLD if flags.get("replay") else TEXT), (px, py + 12))
+    screen.blit(fonts["tiny"].render(f"Puits {g.w} × {g.d}   ·   Vue : {cam.view_name}", True, DIM),
+                (px, py + 54))
 
-    screen.blit(fonts["small"].render("Suivante", True, TEXT), (px, 80))
-    screen.blit(fonts["small"].render("Réserve (C)", True, TEXT), (px + 140, 80))
-    draw_mini_piece(screen, g.next.name, px + 55, 128)
+    screen.blit(fonts["small"].render("Suivante", True, TEXT), (px, py + 80))
+    screen.blit(fonts["small"].render("Réserve (C)", True, TEXT), (px + 140, py + 80))
+    draw_mini_piece(screen, g.next.name, px + 55, py + 128)
     if g.held:
-        draw_mini_piece(screen, g.held, px + 195, 128, dim=not g.can_hold)
+        draw_mini_piece(screen, g.held, px + 195, py + 128, dim=not g.can_hold)
 
     for i, (label, val) in enumerate(stats_lines(g, record_text)):
-        screen.blit(fonts["small"].render(f"{label} : {val}", True, TEXT), (px, 180 + i * 26))
+        screen.blit(fonts["small"].render(f"{label} : {val}", True, TEXT), (px, py + 180 + i * 26))
 
     # Jauge des étages occupés (le fond du puits est en bas)
     gx = px + 225
-    screen.blit(fonts["tiny"].render("Étages", True, DIM), (gx - 6, 156))
+    screen.blit(fonts["tiny"].render("Étages", True, DIM), (gx - 6, py + 156))
     for z in range(g.h):
-        rect = pygame.Rect(gx, 175 + (g.h - 1 - z) * 10, 30, 8)
+        rect = pygame.Rect(gx, py + 175 + (g.h - 1 - z) * 10, 30, 8)
         used = any(any(row) for row in g.board[z])
         pygame.draw.rect(screen, LAYER_COLORS[z] if used else FLOOR, rect)
 
@@ -298,6 +308,8 @@ def draw_panel(screen, game, cam, fonts, buttons, pressed, record_text, flags):
         draw_button(screen, b, font, active=active.get(b.action, False), pressed=(b.action == pressed),
                     label=label)
 
+    if E.portrait:
+        return   # en portrait (téléphone), pas de place pour l'aide du clavier
     if flags.get("replay"):
         help_lines = ["Replay de la dernière partie.", "Souris : tourner la vue, molette : zoom",
                       "H : sous le capot   Échap : menu"]
@@ -317,7 +329,7 @@ def draw_panel(screen, game, cam, fonts, buttons, pressed, record_text, flags):
 
 def draw_ai_box(screen, fonts, ai):
     """Cadre en haut à droite de la 3D : ce que l'IA a calculé pour la pièce actuelle."""
-    rect = pygame.Rect(VIEW_W - 262, 10, 252, 212)
+    rect = pygame.Rect(E.view.right - 262, E.view.y + 10, 252, 212)
     panel_box(screen, rect)
     x, y = rect.x + 10, rect.y + 8
     screen.blit(fonts["bold"].render(f"Cerveau de l'IA ({ai.name})", True, TEXT), (x, y))
@@ -339,14 +351,14 @@ def draw_ai_box(screen, fonts, ai):
 
 def draw_overlay(screen, fonts, title, lines):
     """Voile sombre sur la zone 3D avec un message (pause, perdu...)."""
-    overlay = pygame.Surface((VIEW_W, WIN_H), pygame.SRCALPHA)
+    overlay = pygame.Surface(E.view.size, pygame.SRCALPHA)
     overlay.fill((0, 0, 0, 170))
-    screen.blit(overlay, (0, 0))
+    screen.blit(overlay, E.view.topleft)
     t = fonts["huge"].render(title, True, TEXT)
-    screen.blit(t, t.get_rect(center=(CX, CY - 50)))
+    screen.blit(t, t.get_rect(center=(E.cx, E.cy - 50)))
     for i, (text, color) in enumerate(lines):
         s = fonts["small"].render(text, True, color)
-        screen.blit(s, s.get_rect(center=(CX, CY + 15 + i * 30)))
+        screen.blit(s, s.get_rect(center=(E.cx, E.cy + 15 + i * 30)))
 
 
 def end_lines(g, new_record, replay):
@@ -370,23 +382,22 @@ def end_lines(g, new_record, replay):
 # =====================================================================
 def draw_title(screen, cam, fonts, mode, size, recs, buttons, flags):
     screen.fill(BG)
-    screen.set_clip(pygame.Rect(0, 0, VIEW_W, WIN_H))
+    screen.set_clip(E.view)
     draw_pit(screen, cam, size, size, cam.h, fonts["tiny"])   # un puits vide qui tourne
     for dx, color in ((4, (90, 80, 160)), (0, TEXT)):
         t = fonts["huge"].render("BLOCS 3D", True, color)
-        screen.blit(t, t.get_rect(center=(CX + dx, 80 + dx)))
+        screen.blit(t, t.get_rect(center=(E.cx + dx, 80 + dx)))
     s = fonts["small"].render("Des cubes qui tombent dans un puits en 3D", True, DIM)
-    screen.blit(s, s.get_rect(center=(CX, 135)))
+    screen.blit(s, s.get_rect(center=(E.cx, 135)))
     screen.set_clip(None)
 
-    px = VIEW_W + 18
-    pygame.draw.rect(screen, PANEL_BG, (VIEW_W, 0, WIN_W - VIEW_W, WIN_H))
-    pygame.draw.line(screen, GRID, (VIEW_W, 0), (VIEW_W, WIN_H), 2)
-    screen.blit(fonts["bold"].render("Mode de jeu", True, TEXT), (px, 18))
+    p = title_places()
+    draw_panel_background(screen)
+    screen.blit(fonts["bold"].render("Mode de jeu", True, TEXT), (p["mode_x"], p["mode_label"]))
     desc = MODE_DESC[mode].format(goal=SPRINT_GOALS[size])
     for i, line in enumerate(wrap(desc, fonts["tiny"], 260)[:2]):
-        screen.blit(fonts["tiny"].render(line, True, GOLD), (px, 254 + i * 18))
-    screen.blit(fonts["bold"].render("Taille du puits", True, TEXT), (px, 298))
+        screen.blit(fonts["tiny"].render(line, True, GOLD), (p["mode_x"], p["desc"] + i * 18))
+    screen.blit(fonts["bold"].render("Taille du puits", True, TEXT), (p["size_x"], p["size_label"]))
     for b in buttons:
         if b.action.startswith("mode:"):
             draw_button(screen, b, fonts["small"], active=(b.action[5:] == mode))
@@ -402,6 +413,11 @@ def draw_title(screen, cam, fonts, mode, size, recs, buttons, flags):
         else:
             draw_button(screen, b, fonts["small"])
 
+    if E.portrait:   # téléphone tenu en hauteur : pas de clavier, juste le but du jeu
+        for i, line in enumerate(wrap("Remplis un plan entier pour l'effacer. Glisse le doigt sur "
+                                      "la 3D pour tourner la vue.", fonts["tiny"], 260)):
+            screen.blit(fonts["tiny"].render(line, True, DIM), (p["size_x"], p["help"] + i * 20))
+        return
     help_lines = [
         ("Flèches haut/bas : mode, gauche/droite : taille", DIM),
         ("Entrée : jouer    L : labo IA    R : revoir", DIM),
@@ -415,4 +431,4 @@ def draw_title(screen, cam, fonts, mode, size, recs, buttons, flags):
         ("Remplis un plan entier pour l'effacer.", TEXT),
     ]
     for i, (line, color) in enumerate(help_lines):
-        screen.blit(fonts["tiny"].render(line, True, color), (px, 512 + i * 22))
+        screen.blit(fonts["tiny"].render(line, True, color), (p["mode_x"], p["help"] + i * 22))

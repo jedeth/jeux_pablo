@@ -4,14 +4,15 @@ LE LABO IA : on regarde une IA apprendre à jouer, en direct.
 À gauche : l'explication, les 4 POIDS de l'IA (des barres qui bougent au fur
 et à mesure qu'elle apprend), ses statistiques, et la courbe de ses résultats.
 À droite : la partie d'entraînement en cours, et l'évolution des poids au fil
-des parties.
+des parties. (Téléphone tenu en hauteur : tout est empilé de haut en bas.)
 
 L'entraînement tourne sans affichage 3D, beaucoup plus vite qu'une vraie
 partie : l'IA peut jouer des dizaines de pièces par seconde.
 """
 import pygame
 
-from .config import BG, DIM, FLOOR, GOLD, GRID, LAYER_COLORS, SERIES_COLORS, TEXT, WIN_W
+from .config import BG, DIM, FLOOR, GOLD, GRID, LAYER_COLORS, SERIES_COLORS, TEXT
+from .ecran import E
 from .ia import FEATURE_NAMES, Trainer
 from .rendu import draw_button, panel_box, shade, wrap
 
@@ -148,7 +149,8 @@ def draw_sim_pit(screen, trainer, bx, by, s):
 def draw_lab(screen, fonts, lab):
     t: Trainer = lab.trainer
     screen.fill(BG)
-    screen.blit(fonts["big"].render("LABO IA : apprentissage par renforcement", True, TEXT), (20, 12))
+    title = "LABO IA" if E.portrait else "LABO IA : apprentissage par renforcement"
+    screen.blit(fonts["big"].render(title, True, TEXT), (20, 12))
     state = "en pause" if lab.paused else f"vitesse {lab.speed_name()}"
     screen.blit(fonts["small"].render(f"Puits {t.w} × {t.d}   ·   entraînement {state}", True, GOLD), (22, 50))
 
@@ -190,22 +192,31 @@ def draw_lab(screen, fonts, lab):
 
     # --- Courbe des résultats ---
     planes = [p for p, _ in t.history]
-    draw_chart(screen, fonts, pygame.Rect(16, 470, 470, 220), "Plans effacés par partie",
+    # Où placer les trois cadres : à droite en paysage, en dessous en portrait
+    if E.portrait:
+        w = E.w - 32
+        chart1 = pygame.Rect(16, 470, w, 220)
+        box = pygame.Rect(16, 700, w, 200)
+        chart2 = pygame.Rect(16, 910, w, E.h - 140 - 910)
+    else:
+        chart1 = pygame.Rect(16, 470, 470, 220)
+        box = pygame.Rect(500, 50, 484, 270)
+        chart2 = pygame.Rect(500, 330, 484, 360)
+    draw_chart(screen, fonts, chart1, "Plans effacés par partie",
                [("moyenne sur 20 parties", SERIES_COLORS[0], moving_average(planes))],
                "plans", max(2, len(planes)))
 
     # --- La partie d'entraînement en cours ---
-    box = pygame.Rect(500, 50, 484, 270)
     panel_box(screen, box, 160)
     screen.blit(fonts["bold"].render("Partie d'entraînement en cours", True, TEXT), (box.x + 10, box.y + 6))
     screen.blit(fonts["tiny"].render(f"{t.pieces} pièces posées, {t.planes} plans effacés", True, DIM),
                 (box.x + 10, box.y + 30))
-    s = 12
-    draw_sim_pit(screen, t, box.x + 250, box.bottom - 18 - (t.w + t.d) * s * 0.5, s)
+    s = 10 if E.portrait else 12   # en portrait, le cadre est moins haut
+    draw_sim_pit(screen, t, box.centerx + 8, box.bottom - 18 - (t.w + t.d) * s * 0.5, s)
 
     # --- L'évolution des poids ---
     series = [(FEATURE_NAMES[i], SERIES_COLORS[i], [h[1][i] for h in t.history]) for i in range(4)]
-    draw_chart(screen, fonts, pygame.Rect(500, 330, 484, 360), "Évolution des poids", series,
+    draw_chart(screen, fonts, chart2, "Évolution des poids", series,
                "poids", max(2, len(t.history)), zero_line=True)
 
     # --- Boutons ---
@@ -215,4 +226,7 @@ def draw_lab(screen, fonts, lab):
         draw_button(screen, b, fonts["small"], label=labels.get(b.action))
     if lab.message:
         m = fonts["small"].render(lab.message, True, GOLD)
-        screen.blit(m, m.get_rect(topright=(WIN_W - 18, 52)))
+        if E.portrait:
+            screen.blit(m, m.get_rect(midbottom=(E.w // 2, E.h - 114)))
+        else:
+            screen.blit(m, m.get_rect(topright=(E.w - 18, 52)))

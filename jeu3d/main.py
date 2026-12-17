@@ -8,17 +8,19 @@ Le jeu est découpé en "écrans" (on dit aussi des ÉTATS) :
   - TitleState : l'écran titre (mode de jeu, taille du puits)
   - PlayState  : une partie (jouée par un humain, par l'IA, ou rejouée en replay)
   - LabState   : le Labo IA, où l'on regarde l'IA apprendre
-Chaque écran sait lire les événements (handle), avancer (update) et se dessiner (draw).
+Chaque écran sait lire les événements (handle), avancer (update) et se dessiner (draw),
+et se ranger autrement quand on tourne le téléphone (relayout).
 """
 import math
+import os
 import sys
 
 import pygame
 
 from . import boutons, capot, ia, labo, records, rendu
 from .camera import Camera
-from .config import (DEFAULT_SIZE, FPS, H, IS_ANDROID, LAYER_COLORS, MODES, SIZES, TICK_MS, VIEW_W,
-                     WIN_H, WIN_W)
+from .config import DEFAULT_SIZE, FPS, H, IS_ANDROID, LAYER_COLORS, MODES, SIZES, TICK_MS, WIN_H, WIN_W
+from .ecran import E
 from .effets import Effects
 from .logique import Game
 from .musique import Music
@@ -40,6 +42,9 @@ AI_CYCLE = [None, "heuristique", "apprise"]
 # Événements envoyés quand la fenêtre perd le focus ou que l'appli Android passe en arrière-plan
 BACKGROUND_EVENTS = {getattr(pygame, name) for name in ("APP_WILLENTERBACKGROUND", "WINDOWFOCUSLOST")
                      if hasattr(pygame, name)}
+# Événements envoyés quand la taille de la fenêtre change (par exemple : on tourne le téléphone)
+RESIZE_EVENTS = {getattr(pygame, name) for name in ("VIDEORESIZE", "WINDOWSIZECHANGED", "WINDOWRESIZED")
+                 if hasattr(pygame, name)}
 
 
 # =====================================================================
@@ -73,6 +78,9 @@ class TitleState:
         self.cam = None
         self.make_cam()
         self.has_replay = records.load_replay() is not None
+
+    def relayout(self):
+        self.buttons = boutons.make_title_buttons()
 
     def make_cam(self):
         s = self.app.size
@@ -218,6 +226,14 @@ class PlayState:
             return True
         return False
 
+    def relayout(self):
+        """On a tourné le téléphone : les boutons changent de place."""
+        self.buttons = boutons.make_replay_buttons() if self.replay else boutons.make_play_buttons()
+        self.dragging = False
+        self.pressed = None
+        self.fingers.clear()
+        self.pinch = None
+
     # --- L'IA ----------------------------------------------------------------
     def say(self, text):
         self.message, self.message_t = text, 3000
@@ -314,7 +330,7 @@ class PlayState:
             self.handle_key(event.key)
         elif t == pygame.MOUSEBUTTONDOWN:
             if event.button == 1:
-                if event.pos[0] >= VIEW_W:   # clic dans le panneau : un bouton ?
+                if not E.view.collidepoint(event.pos):   # clic dans le panneau : un bouton ?
                     b = boutons.button_at(self.buttons, event.pos)
                     if b:
                         self.pressed = b.action
@@ -334,13 +350,13 @@ class PlayState:
             self.cam.zoom(event.y)
         # Écran tactile : deux doigts qui s'écartent ou se rapprochent = zoom
         elif t == pygame.FINGERDOWN:
-            self.fingers[event.finger_id] = (event.x * WIN_W, event.y * WIN_H)
+            self.fingers[event.finger_id] = (event.x * E.w, event.y * E.h)
             self.pinch = None
         elif t == pygame.FINGERUP:
             self.fingers.pop(event.finger_id, None)
             self.pinch = None
         elif t == pygame.FINGERMOTION:
-            self.fingers[event.finger_id] = (event.x * WIN_W, event.y * WIN_H)
+            self.fingers[event.finger_id] = (event.x * E.w, event.y * E.h)
             if len(self.fingers) == 2:
                 (x1, y1), (x2, y2) = list(self.fingers.values())
                 dist = math.hypot(x2 - x1, y2 - y1)
@@ -416,7 +432,7 @@ class PlayState:
             capot.draw_capot(screen, fonts, g, self.cam)
         if self.message_t > 0:
             m = fonts["small"].render(self.message, True, (255, 210, 90))
-            r = m.get_rect(midbottom=(VIEW_W // 2, WIN_H - 16))
+            r = m.get_rect(midbottom=(E.cx, E.view.bottom - 16))
             rendu.panel_box(screen, r.inflate(20, 10))
             screen.blit(m, r)
         record = app.records.get(records.key(g.mode, g.w))
@@ -450,6 +466,9 @@ class LabState:
         self.frame = 0
         self.save_timer = 0
         self.message = ""
+        self.buttons = boutons.make_lab_buttons()
+
+    def relayout(self):
         self.buttons = boutons.make_lab_buttons()
 
     def speed_name(self):
@@ -527,11 +546,18 @@ class LabState:
 # =====================================================================
 class App:
     def __init__(self):
+        if IS_ANDROID:
+            # On dit à Android que le jeu accepte les DEUX orientations : paysage et portrait.
+            # (Il faut aussi une fenêtre "redimensionnable", sinon Android bloque l'écran.)
+            os.environ["SDL_IOS_ORIENTATIONS"] = "LandscapeLeft LandscapeRight Portrait"
         pygame.mixer.pre_init(22050, -16, 1, 512)
         pygame.init()
-        # Sur téléphone : plein écran, et l'image de 1000 x 760 est agrandie pour remplir l'écran
-        flags = pygame.SCALED | pygame.FULLSCREEN if IS_ANDROID else 0
-        self.screen = pygame.display.set_mode((WIN_W, WIN_H), flags)
+        self.state = None
+        self.screen = None
+        # Sur téléphone : plein écran, et l'image est agrandie pour remplir l'écran
+        self.flags = pygame.SCALED | pygame.FULLSCREEN | pygame.RESIZABLE if IS_ANDROID else 0
+        self.set_layout(False)
+        self.check_orientation()   # le téléphone est peut-être déjà tenu en hauteur
         pygame.display.set_caption("Blocs 3D")
         self.clock = pygame.time.Clock()
         self.fonts = {
@@ -546,15 +572,38 @@ class App:
         # Fabriquer les sons et la musique prend un moment (surtout sur téléphone)
         self.screen.fill((14, 14, 22))
         t = self.fonts["big"].render("Chargement des sons...", True, (230, 230, 240))
-        self.screen.blit(t, t.get_rect(center=(WIN_W // 2, WIN_H // 2)))
+        self.screen.blit(t, t.get_rect(center=(E.w // 2, E.h // 2)))
         pygame.display.flip()
         self.sounds = Sounds()
         self.music = Music(self.sounds)
         self.records = records.load()
         self.mode = "classique"
         self.size_index = SIZES.index(DEFAULT_SIZE)
-        self.state = None
         self.state = TitleState(self)
+
+    # --- Paysage ou portrait ----------------------------------------------------
+    def set_layout(self, portrait, ratio=None):
+        """Range le jeu en paysage ou en portrait, et refait la fenêtre à la bonne taille."""
+        E.set(portrait, E.ratio if ratio is None else ratio)
+        self.screen = pygame.display.set_mode(E.size, self.flags)
+        if self.state:
+            self.state.relayout()
+
+    def check_orientation(self):
+        """Sur téléphone : regarde si l'écran est en largeur ou en hauteur, et suit le mouvement."""
+        if not IS_ANDROID:
+            return
+        w, h = pygame.display.get_window_size()
+        if w <= 0 or h <= 0:
+            return
+        portrait = h > w
+        ratio = max(w, h) / min(w, h)
+        if portrait != E.portrait or abs(ratio - E.ratio) > 0.01:
+            self.set_layout(portrait, ratio)
+
+    def toggle_orientation(self):
+        """Touche F12 (sur ordinateur) : essayer la disposition portrait sans téléphone."""
+        self.set_layout(not E.portrait, 2.0 if not E.portrait else WIN_W / WIN_H)
 
     @property
     def size(self):
@@ -579,6 +628,12 @@ class App:
                     self.quit()
                 if event.type in BACKGROUND_EVENTS:
                     self.state.background()
+                    continue
+                if event.type in RESIZE_EVENTS:
+                    self.check_orientation()
+                    continue
+                if event.type == pygame.KEYDOWN and event.key == pygame.K_F12:
+                    self.toggle_orientation()
                     continue
                 if event.type == pygame.KEYDOWN and event.key == pygame.K_AC_BACK:
                     # Bouton "retour" d'Android : il fait comme la touche Échap
